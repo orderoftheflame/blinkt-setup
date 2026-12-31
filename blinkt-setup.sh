@@ -1,0 +1,265 @@
+#!/usr/bin/env bash
+set -e
+
+# --- DEFAULTS ---
+DEFAULT_MQTT_HOST="homeassistant.local"
+DEFAULT_MQTT_USER="mqtt_client"
+DEFAULT_MQTT_PASS=""
+# ----------------
+
+MQTT_HOST="$DEFAULT_MQTT_HOST"
+MQTT_USER="$DEFAULT_MQTT_USER"
+MQTT_PASS="$DEFAULT_MQTT_PASS"
+SKIP_OVERLAY=false
+
+# Parse flags (also supports passing password as first positional argument)
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --no-overlay)
+            SKIP_OVERLAY=true
+            shift
+            ;;
+        --pass|-p)
+            MQTT_PASS="$2"
+            shift 2
+            ;;
+        --user|-u)
+            MQTT_USER="$2"
+            shift 2
+            ;;
+        --host|-h)
+            MQTT_HOST="$2"
+            shift 2
+            ;;
+        --help)
+            echo "Usage: setup-blinkt.sh [OPTIONS] [MQTT_PASS]"
+            echo ""
+            echo "Options:"
+            echo "  -p, --pass <password>   MQTT password (required)"
+            echo "  -u, --user <username>   MQTT username (default: $DEFAULT_MQTT_USER)"
+            echo "  -h, --host <ip/host>    MQTT broker IP/hostname (default: $DEFAULT_MQTT_HOST)"
+            echo "      --no-overlay        Skip enabling the Read-Only Overlay File System"
+            exit 0
+            ;;
+        *)
+            if [[ -z "$MQTT_PASS" ]]; then
+                MQTT_PASS="$1"
+            fi
+            shift
+            ;;
+    esac
+done
+
+if [[ -z "$MQTT_PASS" ]]; then
+    echo "Error: MQTT password is required (pass via --pass 'password' or as first argument)."
+    exit 1
+fi
+
+# Check if Read-Only OverlayFS is currently active
+if findmnt -n -o FSTYPE / | grep -q "overlay"; then
+    echo "========================================================================"
+    echo "WARNING: Read-Only Overlay File System is currently ENABLED!"
+    echo "Any changes made right now will be lost when the Pi reboots."
+    echo ""
+    echo "To update this Pi permanently, run:"
+    echo "  sudo raspi-config nonint do_overlayfs 1 && sudo raspi-config nonint do_bootrom E1 2>/dev/null; sudo reboot"
+    echo "Then re-run this setup script after it reboots."
+    echo "========================================================================"
+    exit 1
+fi
+
+echo "==> Installing system packages (vim, python3-venv, python3-dev, swig)..."
+sudo apt-get update -qq
+sudo apt-get install -y -qq vim python3-venv python3-dev swig liblgpio-dev
+
+echo "==> Setting up Python virtual environment..."
+mkdir -p "$HOME/blinkt-ha"
+python3 -m venv "$HOME/blinkt-ha/venv"
+"$HOME/blinkt-ha/venv/bin/pip" install -q blinkt rpi-lgpio ha-mqtt-discoverable
+
+echo "==> Writing blinkt_discovery.py..."
+cat << 'EOF' > "$HOME/blinkt-ha/blinkt_discovery.py"
+import json
+import os
+import re
+import signal
+import socket
+import sys
+import time
+import blinkt
+from ha_mqtt_discoverable import Settings, DeviceInfo
+from ha_mqtt_discoverable.sensors import Light, LightInfo
+
+MQTT_HOST = os.environ["MQTT_HOST"]
+MQTT_PORT = int(os.getenv("MQTT_PORT", "1883"))
+MQTT_USER = os.environ["MQTT_USER"]
+MQTT_PASS = os.environ["MQTT_PASS"]
+
+RAW_NAME = socket.gethostname()
+DEVICE_NAME = RAW_NAME.replace("-", " ").replace("_", " ").title()
+DEVICE_ID = re.sub(r"[^a-z0-9_]", "_", RAW_NAME.lower())
+
+mqtt_settings = Settings.MQTT(
+    host=MQTT_HOST,
+    port=MQTT_PORT,
+    username=MQTT_USER,
+    password=MQTT_PASS,
+)
+
+device_info = DeviceInfo(
+    name=DEVICE_NAME,
+    identifiers=f"blinkt_{DEVICE_ID}",
+    manufacturer="Pimoroni",
+    model="Blinkt!",
+)
+
+blinkt.set_clear_on_exit(True)
+blinkt.clear()
+blinkt.show()
+
+pixel_states = {i: [False, 255, 255, 255, 128] for i in range(8)}
+lights = {}
+
+def startup_sweep():
+    print(f"[{DEVICE_NAME}] Connected to MQTT ({MQTT_HOST}). Running startup sweep...", flush=True)
+    for i in list(range(8)) + list(range(6, -1, -1)):
+        blinkt.clear()
+        blinkt.set_pixel(i, 0, 255, 80, 0.15)
+        blinkt.show()
+        time.sleep(0.05)
+    blinkt.clear()
+    blinkt.show()
+    print(f"[{DEVICE_NAME}] Ready and listening for commands.", flush=True)
+
+def apply_pixel(index):
+    is_on, r, g, b, bri = pixel_states[index]
+    if is_on:
+        blinkt.set_pixel(index, r, g, b, round(bri / 255.0, 2))
+        print(f"LED {index + 1}: ON  | RGB=({r}, {g}, {b}) | Brightness={bri}/255", flush=True)
+    else:
+        blinkt.set_pixel(index, 0, 0, 0, 0)
+        print(f"LED {index + 1}: OFF", flush=True)
+    blinkt.show()
+
+def make_callback(index):
+    def callback(client, user_data, message):
+        try:
+            payload = json.loads(message.payload.decode())
+        except ValueError:
+            return
+
+        if "state" in payload:
+            pixel_states[index][0] = payload["state"] == "ON"
+            if pixel_states[index][0]:
+                lights[index].on()
+            else:
+                lights[index].off()
+
+        if "color" in payload:
+            c = payload["color"]
+            pixel_states[index][1] = c.get("r", pixel_states[index][1])
+            pixel_states[index][2] = c.get("g", pixel_states[index][2])
+            pixel_states[index][3] = c.get("b", pixel_states[index][3])
+            lights[index].color(
+                "rgb",
+                {
+                    "r": pixel_states[index][1],
+                    "g": pixel_states[index][2],
+                    "b": pixel_states[index][3],
+                },
+            )
+
+        if "brightness" in payload:
+            pixel_states[index][4] = payload["brightness"]
+            lights[index].brightness(payload["brightness"])
+
+        apply_pixel(index)
+
+    return callback
+
+for i in range(8):
+    light_info = LightInfo(
+        name=f"LED {i + 1}",
+        unique_id=f"blinkt_{DEVICE_ID}_led_{i + 1}",
+        brightness=True,
+        color_mode=True,
+        supported_color_modes=["rgb"],
+        device=device_info,
+    )
+    settings = Settings(
+        mqtt=mqtt_settings,
+        entity=light_info,
+        manual_availability=True,
+    )
+    lights[i] = Light(settings, make_callback(i))
+    lights[i].set_availability(True)
+    lights[i].off()
+
+startup_sweep()
+
+def handle_exit(sig, frame):
+    print(f"[{DEVICE_NAME}] Shutting down, marking entities offline...", flush=True)
+    for i in range(8):
+        lights[i].set_availability(False)
+    blinkt.clear()
+    blinkt.show()
+    sys.exit(0)
+
+signal.signal(signal.SIGINT, handle_exit)
+signal.signal(signal.SIGTERM, handle_exit)
+
+while True:
+    time.sleep(1)
+EOF
+
+echo "==> Writing environment file (/etc/default/blinkt-ha)..."
+sudo bash -c "cat << EOF > /etc/default/blinkt-ha
+MQTT_HOST=\"$MQTT_HOST\"
+MQTT_USER=\"$MQTT_USER\"
+MQTT_PASS=\"$MQTT_PASS\"
+EOF"
+sudo chmod 600 /etc/default/blinkt-ha
+
+echo "==> Creating and starting systemd service..."
+sudo bash -c "cat << EOF > /etc/systemd/system/blinkt-ha.service
+[Unit]
+Description=Blinkt HA MQTT Discovery Service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=$USER
+WorkingDirectory=$HOME/blinkt-ha
+EnvironmentFile=/etc/default/blinkt-ha
+ExecStart=$HOME/blinkt-ha/venv/bin/python3 $HOME/blinkt-ha/blinkt_discovery.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+EOF"
+
+sudo systemctl daemon-reload
+sudo systemctl enable blinkt-ha.service
+sudo systemctl restart blinkt-ha.service
+
+if [[ "$SKIP_OVERLAY" == false ]]; then
+    echo "==> Enabling Read-Only Overlay File System for safe power unplugging..."
+    sudo raspi-config nonint do_overlayfs 0
+    sudo raspi-config nonint enable_bootro
+fi
+
+echo "========================================================================"
+echo "==> Done! '$(hostname)' is registered in Home Assistant."
+echo "==> To test live LED commands in your terminal, run:"
+echo "      journalctl -u blinkt-ha.service -f"
+echo ""
+if [[ "$SKIP_OVERLAY" == false ]]; then
+    echo "==> Read-Only OverlayFS is configured and will activate on next reboot."
+    echo "==> Run 'sudo reboot' now—afterwards, you can safely unplug power anytime!"
+else
+    echo "==> Skipped Read-Only OverlayFS (--no-overlay)."
+    echo "==> Remember to shut down cleanly with 'sudo shutdown -h now' before unplugging."
+fi
+echo "========================================================================"
