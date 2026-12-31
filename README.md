@@ -45,7 +45,7 @@ sudo reboot
 ```
 
 ### Rapid Onboarding of Multiple Pis
-For quicker onboarding of multiple Pis, you can add `setup-blinkt.sh` to the `www` folder on Home Assistant with updated default parameters at the top of the script.
+For quicker onboarding of multiple Pis, you can add `blinkt-setup.sh` to the `www` folder on Home Assistant with updated default parameters at the top of the script.
 
 ---
 
@@ -101,7 +101,7 @@ To completely remove the Blinkt! service from a Pi and delete it from Home Assis
    sudo rm -f /etc/systemd/system/blinkt-ha.service
    sudo rm -f /etc/default/blinkt-ha
    sudo systemctl daemon-reload
-   rm -rf "\$HOME/blinkt-ha"
+   rm -rf "$HOME/blinkt-ha"
    ```
 3. **Remove the device from Home Assistant:**
    * Go to **Settings > Devices & Services > MQTT > Devices**.
