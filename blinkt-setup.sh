@@ -219,6 +219,7 @@ for i in range(8):
     lights[i].off()
 
 def run_rainbow(client, userdata, msg):
+    print(f"[{DEVICE_NAME}] Rainbow pulse triggered!", flush=True)
     with strip_lock:
         for tick in range(40):
             for px in range(8):
