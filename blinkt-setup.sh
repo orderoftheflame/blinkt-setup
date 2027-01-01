@@ -273,8 +273,16 @@ def handle_exit(sig, frame):
 signal.signal(signal.SIGINT, handle_exit)
 signal.signal(signal.SIGTERM, handle_exit)
 
+signal.signal(signal.SIGINT, handle_exit)
+signal.signal(signal.SIGTERM, handle_exit)
+
 while True:
-    time.sleep(1)
+    time.sleep(60)
+    for i in range(8):
+        lights[i].set_availability(True)
+    rainbow_btn.set_availability(True)
+    for b in sweep_buttons:
+        b.set_availability(True)
 EOF
 
 echo "==> Writing environment file (/etc/default/blinkt-ha)..."
