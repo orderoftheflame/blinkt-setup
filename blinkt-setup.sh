@@ -101,6 +101,7 @@ cat << 'EOF' > "$HOME/blinkt-ha/blinkt_discovery.py"
 import atexit
 import colorsys
 import json
+import math
 import os
 import re
 import signal
@@ -137,7 +138,7 @@ gpio_handle = None
 
 # Track each pixel's state: on/off, RGB (0-255), and brightness (0-255)
 pixel_states = [
-    {"on": False, "r": 255, "g": 255, "b": 255, "brightness": 128}
+    {"on": False, "r": 255, "g": 255, "b": 255, "brightness": 128, "effect": "none"}
     for _ in range(NUM_LEDS)
 ]
 
@@ -198,14 +199,15 @@ def show_leds_locked() -> None:
         lgpio.gpio_write(gpio_handle, CLK_PIN, 1)
         lgpio.gpio_write(gpio_handle, CLK_PIN, 0)
 def restore_tracked_pixels_locked() -> None:
-    """Sync led_buffer from pixel_states and update hardware. Caller holds hw_lock."""
     for i, st in enumerate(pixel_states):
         if st["on"] and st["brightness"] > 0:
-            bri_5bit = max(1, min(31, round((st["brightness"] / 255.0) * 31)))
+            scale = 0.1 + 0.45 * (math.sin(time.monotonic() * 3.0) + 1.0) if st.get("effect") == "pulse" else 1.0
+            bri_5bit = max(1, min(31, round((st["brightness"] * scale / 255.0) * 31)))
             led_buffer[i] = [st["r"], st["g"], st["b"], bri_5bit]
         else:
             led_buffer[i] = [0, 0, 0, 0]
     show_leds_locked()
+
 
 
 def run_color_sweep(r: int, g: int, b: int, label: str) -> None:
@@ -279,19 +281,25 @@ def make_light_callback(idx: int):
                 if st["brightness"] > 0 and str(data.get("state", "ON")).upper() != "OFF":
                     st["on"] = True
 
+            if "effect" in data:
+                eff = str(data["effect"]).lower()
+                st["effect"] = eff if eff in ("none", "pulse") else "none"
+
             restore_tracked_pixels_locked()
             is_on = st["on"]
-            r, g, b, bri = st["r"], st["g"], st["b"], st["brightness"]
+            r, g, b, bri, eff = st["r"], st["g"], st["b"], st["brightness"], st["effect"]
 
         if idx < len(lights):
             if is_on:
                 lights[idx].on()
                 lights[idx].brightness(bri)
                 lights[idx].color("rgb", {"r": r, "g": g, "b": b})
+                lights[idx].effect(eff)
                 print(
-                    f"[{DEVICE_NAME}] LED {idx + 1}: ON  | RGB=({r}, {g}, {b}) | Brightness={bri}/255",
+                    f"[{DEVICE_NAME}] LED {idx + 1}: ON  | RGB=({r}, {g}, {b}) | Brightness={bri}/255 | Effect={eff}",
                     flush=True,
                 )
+
             else:
                 lights[idx].off()
                 print(f"[{DEVICE_NAME}] LED {idx + 1}: OFF", flush=True)
@@ -367,6 +375,8 @@ def main() -> None:
             brightness=True,
             color_mode=True,
             supported_color_modes=["rgb"],
+            effect=True,
+            effect_list=["none", "pulse"],
             icon="mdi:led-on",
             manual_availability=True,
         )
@@ -402,7 +412,12 @@ def main() -> None:
     print(f"[{DEVICE_NAME}] Ready and listening for commands.", flush=True)
 
     while not shutdown_event.is_set():
-        shutdown_event.wait(timeout=1.0)
+        with hw_lock:
+            pulsing = any(st["on"] and st.get("effect") == "pulse" for st in pixel_states)
+            if pulsing:
+                restore_tracked_pixels_locked()
+        shutdown_event.wait(timeout=0.033 if pulsing else 0.5)
+
 
 
 if __name__ == "__main__":
