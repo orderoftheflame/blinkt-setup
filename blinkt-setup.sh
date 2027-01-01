@@ -221,10 +221,10 @@ for i in range(8):
 def run_rainbow(client, userdata, msg):
     print(f"[{DEVICE_NAME}] Rainbow pulse triggered!", flush=True)
     with strip_lock:
-        for tick in range(40):
+        for tick in range(100):
             for px in range(8):
                 r, g, b = [int(v * 255) for v in colorsys.hsv_to_rgb(((tick * 6 + px * 45) % 360) / 360.0, 1.0, 1.0)]
-                blinkt.set_pixel(px, r, g, b, 0.2)
+                blinkt.set_pixel(px, r, g, b, 0.7)
             blinkt.show(); time.sleep(0.03)
         for idx, (on, r, g, b, bri) in pixel_states.items():
             blinkt.set_pixel(idx, r if on else 0, g if on else 0, b if on else 0, round(bri / 255.0, 2) if on else 0)
@@ -234,6 +234,32 @@ btn_info = ButtonInfo(name="Rainbow Pulse", unique_id=f"blinkt_{DEVICE_ID}_rainb
 rainbow_btn = Button(Settings(mqtt=mqtt_settings, entity=btn_info, manual_availability=True), run_rainbow)
 rainbow_btn.set_availability(True)
 
+def make_sweep_cb(label, r, g, b):
+    def sweep_cb(client, userdata, msg):
+        print(f"[{DEVICE_NAME}] {label} sweep triggered!", flush=True)
+        with strip_lock:
+            for center in (list(range(8)) + list(range(6, -1, -1))) * 4:
+                blinkt.clear()
+                for offset, bri in [(-1, 0.25), (0, 0.7), (1, 0.25)]:
+                    if 0 <= center + offset < 8:
+                        blinkt.set_pixel(center + offset, r, g, b, bri)
+                blinkt.show()
+                time.sleep(0.05)
+            for idx, (on, pr, pg, pb, bri) in pixel_states.items():
+                blinkt.set_pixel(idx, pr if on else 0, pg if on else 0, pb if on else 0, round(bri / 255.0, 2) if on else 0)
+            blinkt.show()
+    return sweep_cb
+
+sweep_buttons = []
+for label, rgb in [("Green", (0, 255, 80)), ("Red", (255, 0, 0)), ("Yellow", (255, 200, 0))]:
+    info = ButtonInfo(name=f"{label} Sweep", unique_id=f"blinkt_{DEVICE_ID}_{label.lower()}_sweep", icon="mdi:led-strip-variant", device=device_info)
+    btn = Button(Settings(mqtt=mqtt_settings, entity=info, manual_availability=True), make_sweep_cb(label, *rgb))
+    btn.set_availability(True)
+    sweep_buttons.append(btn)
+
+startup_sweep()
+
+
 
 startup_sweep()
 
@@ -242,6 +268,8 @@ def handle_exit(sig, frame):
     for i in range(8):
         lights[i].set_availability(False)
     rainbow_btn.set_availability(False)
+    for b in sweep_buttons:
+        b.set_availability(False)
     blinkt.clear()
     blinkt.show()
     sys.exit(0)
