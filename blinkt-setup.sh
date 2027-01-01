@@ -123,7 +123,8 @@ MQTT_PASS = os.environ.get("MQTT_PASS", "")
 
 RAW_HOSTNAME = socket.gethostname().split(".")[0]
 SANITIZED_ID = re.sub(r"[^a-z0-9_]", "_", RAW_HOSTNAME.lower()).strip("_") or "blinkt_pi"
-DEVICE_NAME = f"{RAW_HOSTNAME} Blinkt!"
+BASE_NAME = re.sub(r"-blinkt$", "", RAW_HOSTNAME, flags=re.IGNORECASE).replace("-", " ").title()
+DEVICE_NAME = f"{BASE_NAME} Blinkt"
 
 # Blinkt! hardware pins (BCM) & APA102 protocol constants
 DAT_PIN = 23
