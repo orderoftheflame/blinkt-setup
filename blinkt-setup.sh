@@ -55,18 +55,32 @@ if [[ -z "$MQTT_PASS" ]]; then
     exit 1
 fi
 
-# Check if Read-Only OverlayFS or Read-Only /boot is currently active
-if findmnt -n -o FSTYPE / | grep -q "overlay" || grep -qsE ' /boot(/firmware)? [^ ]+ [^ ]*\bro\b' /proc/mounts; then
+# Check if root (/) is mounted as Read-Only OverlayFS
+if findmnt -n -o FSTYPE / | grep -q "overlay"; then
     echo "========================================================================"
-    echo "WARNING: Read-Only File System (OverlayFS or /boot) is currently ENABLED!"
-    echo "Any changes made right now will fail or be lost when the Pi reboots."
+    echo "WARNING: Read-Only Overlay File System is currently ENABLED!"
+    echo "Any changes made right now will be lost when the Pi reboots."
     echo ""
-    echo "To unlock both root and boot permanently in one step, run:"
-    echo "  sudo raspi-config nonint do_overlayfs 1 && sudo raspi-config nonint disable_bootro 2>/dev/null; sudo reboot"
+    echo "To unlock the root file system and reboot, run:"
+    echo "  sudo raspi-config nonint do_overlayfs 1 && sudo reboot"
     echo "Then re-run this setup script after it reboots."
     echo "========================================================================"
     exit 1
 fi
+
+# Check if /boot/firmware is mounted Read-Only
+if findmnt -n -o OPTIONS /boot/firmware 2>/dev/null | grep -qw "ro"; then
+    echo "========================================================================"
+    echo "WARNING: /boot/firmware is currently mounted Read-Only!"
+    echo "Kernel or firmware updates will fail until the boot partition is unlocked."
+    echo ""
+    echo "To unlock the boot partition and reboot, run:"
+    echo "  sudo raspi-config nonint disable_bootro && sudo reboot"
+    echo "Then re-run this setup script after it reboots."
+    echo "========================================================================"
+    exit 1
+fi
+
 
 
 echo "==> Installing system packages (vim, python3-venv, python3-dev, swig)..."
