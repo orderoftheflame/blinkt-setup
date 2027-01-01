@@ -32,7 +32,7 @@ while [[ $# -gt 0 ]]; do
             shift 2
             ;;
         --help)
-            echo "Usage: setup-blinkt.sh [OPTIONS] [MQTT_PASS]"
+            echo "Usage: blinkt-setup.sh [OPTIONS] [MQTT_PASS]"
             echo ""
             echo "Options:"
             echo "  -p, --pass <password>   MQTT password (required)"
@@ -87,8 +87,11 @@ import socket
 import sys
 import time
 import blinkt
+import colorsys
+import threading
 from ha_mqtt_discoverable import Settings, DeviceInfo
-from ha_mqtt_discoverable.sensors import Light, LightInfo
+from ha_mqtt_discoverable.sensors import Button, ButtonInfo, Light, LightInfo
+
 
 MQTT_HOST = os.environ["MQTT_HOST"]
 MQTT_PORT = int(os.getenv("MQTT_PORT", "1883"))
@@ -119,6 +122,7 @@ blinkt.show()
 
 pixel_states = {i: [False, 255, 255, 255, 128] for i in range(8)}
 lights = {}
+strip_lock = threading.Lock()
 
 def startup_sweep():
     print(f"[{DEVICE_NAME}] Connected to MQTT ({MQTT_HOST}). Running startup sweep...", flush=True)
@@ -132,14 +136,15 @@ def startup_sweep():
     print(f"[{DEVICE_NAME}] Ready and listening for commands.", flush=True)
 
 def apply_pixel(index):
-    is_on, r, g, b, bri = pixel_states[index]
-    if is_on:
-        blinkt.set_pixel(index, r, g, b, round(bri / 255.0, 2))
-        print(f"LED {index + 1}: ON  | RGB=({r}, {g}, {b}) | Brightness={bri}/255", flush=True)
-    else:
-        blinkt.set_pixel(index, 0, 0, 0, 0)
-        print(f"LED {index + 1}: OFF", flush=True)
-    blinkt.show()
+    with strip_lock:
+        is_on, r, g, b, bri = pixel_states[index]
+        if is_on:
+            blinkt.set_pixel(index, r, g, b, round(bri / 255.0, 2))
+            print(f"LED {index + 1}: ON  | RGB=({r}, {g}, {b}) | Brightness={bri}/255", flush=True)
+        else:
+            blinkt.set_pixel(index, 0, 0, 0, 0)
+            print(f"LED {index + 1}: OFF", flush=True)
+        blinkt.show()
 
 def make_callback(index):
     def callback(client, user_data, message):
@@ -195,12 +200,29 @@ for i in range(8):
     lights[i].set_availability(True)
     lights[i].off()
 
+def run_rainbow(client, userdata, msg):
+    with strip_lock:
+        for tick in range(40):
+            for px in range(8):
+                r, g, b = [int(v * 255) for v in colorsys.hsv_to_rgb(((tick * 6 + px * 45) % 360) / 360.0, 1.0, 1.0)]
+                blinkt.set_pixel(px, r, g, b, 0.2)
+            blinkt.show(); time.sleep(0.03)
+        for idx, (on, r, g, b, bri) in pixel_states.items():
+            blinkt.set_pixel(idx, r if on else 0, g if on else 0, b if on else 0, round(bri / 255.0, 2) if on else 0)
+        blinkt.show()
+
+btn_info = ButtonInfo(name="Rainbow Pulse", unique_id=f"blinkt_{DEVICE_ID}_rainbow", icon="mdi:looks", device=device_info)
+rainbow_btn = Button(Settings(mqtt=mqtt_settings, entity=btn_info, manual_availability=True), run_rainbow)
+rainbow_btn.set_availability(True)
+
+
 startup_sweep()
 
 def handle_exit(sig, frame):
     print(f"[{DEVICE_NAME}] Shutting down, marking entities offline...", flush=True)
     for i in range(8):
         lights[i].set_availability(False)
+    rainbow_btn.set_availability(False)
     blinkt.clear()
     blinkt.show()
     sys.exit(0)
