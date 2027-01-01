@@ -211,44 +211,37 @@ def restore_tracked_pixels_locked() -> None:
 
 
 def run_color_sweep(r: int, g: int, b: int, label: str) -> None:
-    """Run a back-and-forth color sweep without blocking the MQTT thread."""
     if not hw_lock.acquire(blocking=False):
-        print(f"[{DEVICE_NAME}] {label} skipped (animation already running).", flush=True)
         return
     try:
-        sequence = list(range(NUM_LEDS)) + list(range(NUM_LEDS - 2, -1, -1))
-        for idx in sequence:
+        for center in (list(range(NUM_LEDS)) + list(range(NUM_LEDS - 2, -1, -1))) * 4:
             if shutdown_event.is_set():
                 break
             for i in range(NUM_LEDS):
-                led_buffer[i] = [r, g, b, 8] if i == idx else [0, 0, 0, 0]
+                dist = abs(i - center)
+                led_buffer[i] = [r, g, b, 22 if dist == 0 else (8 if dist == 1 else 0)]
             show_leds_locked()
-            time.sleep(0.04)
+            time.sleep(0.05)
         restore_tracked_pixels_locked()
     finally:
         hw_lock.release()
 
-
 def run_rainbow_pulse() -> None:
-    """Animate a 40-frame 360-degree HSV rainbow wave in ~1.2s total."""
     if not hw_lock.acquire(blocking=False):
-        print(f"[{DEVICE_NAME}] Rainbow pulse skipped (animation already running).", flush=True)
         return
     try:
-        frames = 40
-        for frame in range(frames):
+        for step in range(100):
             if shutdown_event.is_set():
                 break
-            base_hue = (frame / frames) * 360.0
-            for pixel in range(NUM_LEDS):
-                hue_deg = (base_hue + (pixel * 45.0)) % 360.0
-                r_f, g_f, b_f = colorsys.hsv_to_rgb(hue_deg / 360.0, 1.0, 1.0)
-                led_buffer[pixel] = [int(r_f * 255), int(g_f * 255), int(b_f * 255), 6]
+            for px in range(NUM_LEDS):
+                rf, gf, bf = colorsys.hsv_to_rgb(((step * 3.6 + px * 45.0) % 360.0) / 360.0, 1.0, 1.0)
+                led_buffer[px] = [int(rf * 255), int(gf * 255), int(bf * 255), 22]
             show_leds_locked()
             time.sleep(0.03)
         restore_tracked_pixels_locked()
     finally:
         hw_lock.release()
+
 def make_light_callback(idx: int):
     """Create a fast, non-blocking state/color/brightness callback for pixel `idx`."""
 
