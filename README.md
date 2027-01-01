@@ -3,12 +3,14 @@
 Turn any Raspberry Pi with a [Pimoroni Blinkt!](https://shop.pimoroni.com/products/blinkt) pHAT into a network-connected status indicator for **Home Assistant** with a single command.
 
 ## Features
-* **Zero-Config Home Assistant Integration:** Uses MQTT Discovery to automatically register the Pi as a device with **8 individual RGB light entities** (`LED 1` – `LED 8`), each with independent on/off, brightness, and RGB colour control.
-* **Built-in Animation Buttons:** Registers **Rainbow Pulse**, **Green Sweep**, **Red Sweep**, and **Yellow Sweep** button entities in Home Assistant that run visual animations across the LED strip before automatically restoring every pixel's previous colour and state.
+* **Zero-Config Home Assistant Integration:** Uses MQTT Discovery to automatically register the Pi as a device with **8 individual RGB light entities** (`LED 1` – `LED 8`), each with independent on/off, brightness, RGB colour, and native **`pulse` breathing effect** control (`none` / `pulse`).
+* **Built-in Animation Buttons:** Registers **Rainbow Pulse**, **Sweep Green**, **Sweep Red**, and **Sweep Yellow** button entities in Home Assistant that run 3-second visual alerts across the LED strip before automatically restoring every pixel's previous colour, brightness, and pulsing state.
 * **Multi-Pi Ready:** Automatically names the device and entity IDs using the Pi's Linux hostname—deploy as many nodes around the house as you like with zero code edits.
-* **Online/Offline Availability:** Uses MQTT Last Will and Testament (LWT) so Home Assistant immediately knows if a Pi loses power or drops off Wi-Fi.
+* **Online/Offline Availability & Reliable Wi-Fi:** Uses MQTT Last Will and Testament (LWT) for instant offline detection and disables Linux Wi-Fi power saving on boot so commands never stall on a Pi Zero W.
 * **Startup Sweep:** Runs a brief green LED sweep on boot to confirm MQTT connection.
-* **Unplug-Safe Protection:** Enables Raspberry Pi OS's Read-Only Overlay File System and write-protected boot partition (unless `--no-overlay` is used) so you can safely unplug power without corrupting the SD card.
+* **Unplug-Safe (OverlayFS):** Automatically enables Raspberry Pi OS's Read-Only Overlay File System and write-protected boot partition (unless `--no-overlay` is passed) so you can safely unplug power without corrupting the SD card.
+
+
 
 > [!WARNING]
 > **Read-Only Mode Enabled by Default**
