@@ -3,11 +3,18 @@
 Turn any Raspberry Pi with a [Pimoroni Blinkt!](https://shop.pimoroni.com/products/blinkt) pHAT into a network-connected status indicator for **Home Assistant** with a single command.
 
 ## Features
-* **Zero-Config Home Assistant Integration:** Uses MQTT Discovery to automatically register the Pi as a device with **8 individual RGB light entities** (`LED 1` – `LED 8`), each with independent on/off, brightness, and RGB color control.
+* **Zero-Config Home Assistant Integration:** Uses MQTT Discovery to automatically register the Pi as a device with **8 individual RGB light entities** (`LED 1` – `LED 8`), each with independent on/off, brightness, and RGB colour control.
+* * **Rainbow Pulse Button:** Registers a **Rainbow Pulse** button entity in Home Assistant that sweeps a 360-degree rainbow wave across all 8 LEDs before automatically restoring their previous colours and states.
 * **Multi-Pi Ready:** Automatically names the device and entity IDs using the Pi's Linux hostname—deploy as many nodes around the house as you like with zero code edits.
 * **Online/Offline Availability:** Uses MQTT Last Will and Testament (LWT) so Home Assistant immediately knows if a Pi loses power or drops off Wi-Fi.
 * **Startup Sweep:** Runs a brief green LED sweep on boot to confirm MQTT connection.
-* **Unplug-Safe (OverlayFS):** Automatically enables Raspberry Pi OS's Read-Only Overlay File System (unless `--no-overlay` is passed) so you can safely unplug power without corrupting the SD card.
+* **Unplug-Safe Protection:** Enables Raspberry Pi OS's Read-Only Overlay File System and write-protected boot partition (unless `--no-overlay` is used) so you can safely unplug power without corrupting the SD card.
+
+> [!WARNING]
+> **Read-Only Mode Enabled by Default**
+> This setup is designed to run on a dedicated Raspberry Pi Zero as a single-purpose appliance. By default, the installer enables Raspberry Pi OS's **Read-Only Overlay File System** and write-protects the boot partition so you can safely unplug power anytime without corrupting the SD card.
+>
+> Any changes, logs, or new software added after rebooting will be lost on power cycle. If you plan to run other services on the same Pi, pass the `--no-overlay` flag during installation.
 
 ---
 
@@ -79,11 +86,15 @@ curl -fsSL https://raw.githubusercontent.com/orderoftheflame/blinkt-setup/main/b
   ```
 * **Update script or change MQTT parameters:**
   The installer is safe to re-run at any time—re-running it with updated flags (`--pass`, `--user`, `--host`, or `--no-overlay`) will overwrite `/etc/default/blinkt-ha`, update the Python script, and immediately restart `blinkt-ha.service` with the new settings.
-  1. **If Read-Only OverlayFS is enabled**, temporarily disable it and reboot first so changes persist:
+  1. **If Read-Only OverlayFS is enabled**, unlock the root filesystem and reboot first:
      ```bash
      sudo raspi-config nonint do_overlayfs 1 && sudo reboot
      ```
-  2. Re-run the installer one-liner with your updated parameters, then run `sudo reboot` again to re-enable OverlayFS.
+  2. **If `/boot/firmware` is still mounted Read-Only**, unlock it as well:
+     ```bash
+     sudo raspi-config nonint disable_bootro && sudo systemctl daemon-reload && sudo mount -o remount,rw /boot/firmware
+     ```
+  3. Re-run the installer one-liner with your updated parameters, then run `sudo reboot` again to re-enable OverlayFS.
 
 ---
 
@@ -93,7 +104,9 @@ To completely remove the Blinkt! service from a Pi and delete it from Home Assis
 
 1. **If Read-Only OverlayFS is enabled**, disable it and reboot first so your changes persist:
    ```bash
-   sudo raspi-config nonint do_overlayfs 1 && sudo raspi-config nonint disable_bootro 2>/dev/null; sudo reboot
+   sudo raspi-config nonint do_overlayfs 1 && sudo reboot
+   # After rebooting, unlock /boot/firmware:
+   sudo raspi-config nonint disable_bootro && sudo systemctl daemon-reload && sudo mount -o remount,rw /boot/firmware
    ```
 2. **Stop and remove the service and files** on the Pi:
    ```bash
