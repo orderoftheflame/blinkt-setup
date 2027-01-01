@@ -69,17 +69,20 @@ if findmnt -n -o FSTYPE / | grep -q "overlay"; then
 fi
 
 # Check if /boot/firmware is mounted Read-Only
-if findmnt -n -o OPTIONS /boot/firmware 2>/dev/null | grep -qw "ro"; then
+if findmnt -n -o OPTIONS /boot/firmware 2>/dev/null | grep -qE '(^|,)ro(,|$)'; then
     echo "========================================================================"
     echo "WARNING: /boot/firmware is currently mounted Read-Only!"
     echo "Kernel or firmware updates will fail until the boot partition is unlocked."
     echo ""
-    echo "To unlock the boot partition and reboot, run:"
-    echo "  sudo raspi-config nonint disable_bootro && sudo reboot"
-    echo "Then re-run this setup script after it reboots."
+    echo "To unlock the boot partition immediately, run:"
+    echo "  sudo raspi-config nonint disable_bootro && sudo systemctl daemon-reload && sudo mount -o remount,rw /boot/firmware"
+    echo "Then re-run this setup script."
     echo "========================================================================"
     exit 1
 fi
+
+
+
 
 
 
