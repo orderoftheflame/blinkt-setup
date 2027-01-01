@@ -55,18 +55,19 @@ if [[ -z "$MQTT_PASS" ]]; then
     exit 1
 fi
 
-# Check if Read-Only OverlayFS is currently active
-if findmnt -n -o FSTYPE / | grep -q "overlay"; then
+# Check if Read-Only OverlayFS or Read-Only /boot is currently active
+if findmnt -n -o FSTYPE / | grep -q "overlay" || grep -qsE ' /boot(/firmware)? [^ ]+ [^ ]*\bro\b' /proc/mounts; then
     echo "========================================================================"
-    echo "WARNING: Read-Only Overlay File System is currently ENABLED!"
-    echo "Any changes made right now will be lost when the Pi reboots."
+    echo "WARNING: Read-Only File System (OverlayFS or /boot) is currently ENABLED!"
+    echo "Any changes made right now will fail or be lost when the Pi reboots."
     echo ""
-    echo "To update this Pi permanently, run:"
-    echo "  sudo raspi-config nonint do_overlayfs 1 && sudo raspi-config nonint do_bootrom E1 2>/dev/null; sudo reboot"
+    echo "To unlock both root and boot permanently in one step, run:"
+    echo "  sudo raspi-config nonint do_overlayfs 1 && sudo raspi-config nonint disable_bootro 2>/dev/null; sudo reboot"
     echo "Then re-run this setup script after it reboots."
     echo "========================================================================"
     exit 1
 fi
+
 
 echo "==> Installing system packages (vim, python3-venv, python3-dev, swig)..."
 sudo apt-get update -qq
