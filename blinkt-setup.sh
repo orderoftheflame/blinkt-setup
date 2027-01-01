@@ -259,10 +259,6 @@ for label, rgb in [("Green", (0, 255, 80)), ("Red", (255, 0, 0)), ("Yellow", (25
 
 startup_sweep()
 
-
-
-startup_sweep()
-
 def handle_exit(sig, frame):
     print(f"[{DEVICE_NAME}] Shutting down, marking entities offline...", flush=True)
     for i in range(8):
