@@ -120,4 +120,8 @@ To completely remove the Blinkt! service from a Pi and delete it from Home Assis
    ```
 3. **Remove the device from Home Assistant:**
    * Go to **Settings > Devices & Services > MQTT > Devices**.
-   * Open the Pi's device page, click the **three dots menu (⋮)** in the Device Info card, and select **Delete**.
+   * Open the Pi's device page, click the **three dots menu (⋮)** in the Device Info card, and select **Delete**.---
+
+## License
+This project is licensed under the [MIT License](LICENSE).
+
