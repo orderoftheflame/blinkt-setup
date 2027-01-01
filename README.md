@@ -4,7 +4,7 @@ Turn any Raspberry Pi with a [Pimoroni Blinkt!](https://shop.pimoroni.com/produc
 
 ## Features
 * **Zero-Config Home Assistant Integration:** Uses MQTT Discovery to automatically register the Pi as a device with **8 individual RGB light entities** (`LED 1` – `LED 8`), each with independent on/off, brightness, and RGB colour control.
-* * **Rainbow Pulse Button:** Registers a **Rainbow Pulse** button entity in Home Assistant that sweeps a 360-degree rainbow wave across all 8 LEDs before automatically restoring their previous colours and states.
+* **Built-in Animation Buttons:** Registers **Rainbow Pulse**, **Green Sweep**, **Red Sweep**, and **Yellow Sweep** button entities in Home Assistant that run visual animations across the LED strip before automatically restoring every pixel's previous colour and state.
 * **Multi-Pi Ready:** Automatically names the device and entity IDs using the Pi's Linux hostname—deploy as many nodes around the house as you like with zero code edits.
 * **Online/Offline Availability:** Uses MQTT Last Will and Testament (LWT) so Home Assistant immediately knows if a Pi loses power or drops off Wi-Fi.
 * **Startup Sweep:** Runs a brief green LED sweep on boot to confirm MQTT connection.
