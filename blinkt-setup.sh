@@ -93,7 +93,7 @@ sudo apt-get install -y -qq vim python3-venv python3-dev swig liblgpio-dev
 echo "==> Setting up Python virtual environment..."
 mkdir -p "$HOME/blinkt-ha"
 python3 -m venv "$HOME/blinkt-ha/venv"
-"$VENV_DIR/bin/pip" install lgpio ha-mqtt-discoverable
+"$HOME/blinkt-ha/venv/bin/pip" install lgpio ha-mqtt-discoverable
 
 echo "==> Writing blinkt_discovery.py..."
 cat << 'EOF' > "$HOME/blinkt-ha/blinkt_discovery.py"
@@ -409,11 +409,12 @@ if __name__ == "__main__":
 EOF
 
 echo "==> Writing environment file (/etc/default/blinkt-ha)..."
-sudo bash -c "cat << EOF > /etc/default/blinkt-ha
-MQTT_HOST=\"$MQTT_HOST\"
-MQTT_USER=\"$MQTT_USER\"
-MQTT_PASS=\"$MQTT_PASS\"
-EOF"
+sudo tee /etc/default/blinkt-ha > /dev/null <<EOF
+MQTT_HOST=${MQTT_HOST}
+MQTT_USER=${MQTT_USER}
+MQTT_PASS=${MQTT_PASS}
+EOF
+
 sudo chmod 600 /etc/default/blinkt-ha
 
 echo "==> Creating and starting systemd service..."
