@@ -317,6 +317,29 @@ sudo systemctl daemon-reload
 sudo systemctl enable blinkt-ha.service
 sudo systemctl restart blinkt-ha.service
 
+# ==============================================================================
+# Disable Wi-Fi Power Management on Boot (prevents MQTT packet delays)
+# ==============================================================================
+echo "==> Configuring systemd to disable Wi-Fi power saving on boot..."
+sudo tee /etc/systemd/system/wifi-powersave-off.service > /dev/null <<'EOF'
+[Unit]
+Description=Disable Wi-Fi Power Management
+After=network.target
+Wants=network.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/iw dev wlan0 set power_save off
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+sudo systemctl daemon-reload
+sudo systemctl enable --now wifi-powersave-off.service
+
+
 if [[ "$SKIP_OVERLAY" == false ]]; then
     echo "==> Enabling Read-Only Overlay File System for safe power unplugging..."
     sudo raspi-config nonint do_overlayfs 0
