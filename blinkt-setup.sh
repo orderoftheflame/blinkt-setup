@@ -409,7 +409,7 @@ def main() -> None:
             pulsing = any(st["on"] and st.get("effect") == "pulse" for st in pixel_states)
             if pulsing:
                 restore_tracked_pixels_locked()
-        shutdown_event.wait(timeout=0.033 if pulsing else 0.5)
+        shutdown_event.wait(timeout=0.1 if pulsing else 0.5)
 
 
 
