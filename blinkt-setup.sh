@@ -252,7 +252,7 @@ def make_sweep_cb(label, r, g, b):
 
 sweep_buttons = []
 for label, rgb in [("Green", (0, 255, 80)), ("Red", (255, 0, 0)), ("Yellow", (255, 200, 0))]:
-    info = ButtonInfo(name=f"{label} Sweep", unique_id=f"blinkt_{DEVICE_ID}_{label.lower()}_sweep", icon="mdi:led-strip-variant", device=device_info)
+    info = ButtonInfo(name=f"Sweep {label}", unique_id=f"blinkt_{DEVICE_ID}_{label.lower()}_sweep", icon="mdi:led-strip-variant", device=device_info)
     btn = Button(Settings(mqtt=mqtt_settings, entity=info, manual_availability=True), make_sweep_cb(label, *rgb))
     btn.set_availability(True)
     sweep_buttons.append(btn)
